@@ -77,7 +77,6 @@ The on-screen joystick and attack slider are hidden, but their touch areas still
 | "kubridge.skprx is not installed" | Check the `*KERNEL` entry in `ur0:tai/config.txt` and reboot. |
 | "Looks like you haven't installed the data files" or "Missing data file" | Compare `ux0:data/cwgunner/` with the layout above. |
 | "This is not the original, unmodified 1.1.1 APK", or the game doesn't accept the APK signature | Use the original, unmodified 1.1.1 APK. |
-| Old icon or LiveArea after an update | Delete the bubble and install the VPK again. Data in `ux0:data/cwgunner/` is kept. |
 
 ## Building from source
 
