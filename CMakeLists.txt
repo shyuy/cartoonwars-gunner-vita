@@ -86,13 +86,14 @@ else()
   # Space-separated flags passed to vitaGL
   set(VITAGL_MAKE_FLAGS "SOFTFP_ABI=1 NO_DEBUG=1")
 endif()
+# No vitaGL logo at startup
+string(APPEND VITAGL_MAKE_FLAGS " NO_SPLASHSCREEN=1")
 
-# Display diagnostics: skips vitaGL's boot logo, logs the GL calls of a few
-# frames and saves them as pictures, see source/utils/framediag.c
+# Display diagnostics: logs the GL calls of a few frames and saves them as
+# pictures, see source/utils/framediag.c
 option(FRAME_DIAG "Write display diagnostics to the data folder" OFF)
 if (FRAME_DIAG)
   add_definitions(-DFRAME_DIAG)
-  string(APPEND VITAGL_MAKE_FLAGS " NO_SPLASHSCREEN=1")
 endif()
 
 # makes sincos, sincosf, etc. visible
@@ -148,6 +149,10 @@ list(APPEND SOURCES
 endif()
 
 add_executable(${CMAKE_PROJECT_NAME} ${SOURCES})
+
+# vita-elf-create needs about 5 KB between the code and data segments, or it
+# fails with "Cannot allocate ... bytes for SCE data"
+target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -Wl,--defsym=__sce_headroom=0x2000)
 
 if (FRAME_DIAG)
   target_sources(${CMAKE_PROJECT_NAME} PRIVATE source/utils/framediag.c)
