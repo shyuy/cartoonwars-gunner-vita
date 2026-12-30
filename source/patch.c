@@ -30,6 +30,7 @@ extern "C"
 
 #include "utils/logger.h"
 #include "utils/dialog.h"
+#include "reimpl/io.h"
 #include "reimpl/sys.h"
 #include <stdbool.h>
 
@@ -68,6 +69,10 @@ void kuser_patch(void) {
 
 void so_patch(void) {
 	kuser_patch();
+
+	// Used by the font loader; the original needs funopen().
+	hook_addr(so_symbol(&so_mod, "android_fopen"), (uintptr_t)&android_fopen_soloader);
+
 	// Sample hook with symbol name
 	// hook_addr((uintptr_t)so_symbol(&so_mod, "_ZN6glitch2os7Printer5printEPKcz"), (uintptr_t)&hookedFunction);
 	// Or with offset

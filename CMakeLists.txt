@@ -7,13 +7,20 @@ endif ()
 set(CMAKE_TOOLCHAIN_FILE "$ENV{VITASDK}/share/vita.toolchain.cmake" CACHE PATH "Toolchain file")
 
 project(so_loader C CXX)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# The game library uses the softfp ABI, so the whole SDK has to as well.
+execute_process(COMMAND ${CMAKE_C_COMPILER} -v ERROR_VARIABLE GCC_CONFIG OUTPUT_QUIET)
+if (NOT GCC_CONFIG MATCHES "with-float=softfp")
+  message(FATAL_ERROR "This project needs the softfp VitaSDK. Use: cmake --preset debug")
+endif ()
 
 include("${VITASDK}/share/vita.cmake" REQUIRED)
 
 # Vita application configuration
-set(VITA_APP_NAME "so-loader")
-set(VITA_TITLEID "SLDR00000")
-set(VITA_VPKNAME "so_loader")
+set(VITA_APP_NAME "Cartoon Wars Gunner")
+set(VITA_TITLEID "CWGN00001")
+set(VITA_VPKNAME "cartoonwars_gunner")
 set(VITA_VERSION "01.00")
 set(VITA_MKSFOEX_FLAGS "-d ATTRIBUTE2=12")
 
@@ -22,8 +29,8 @@ set(PSVITAIP "192.168.0.198" CACHE STRING "PSVita IP (for FTP access)")
 set(PARSECOREPATH "$ENV{PARSECOREPATH}" CACHE STRING "vita-parse-core main.py")
 
 # Game-specific definitions
-set(DATA_PATH "ux0:data/gamename/") # Path to data (with trailing /)
-set(SO_PATH "${DATA_PATH}main.so") # Path to .so
+set(DATA_PATH "ux0:data/cwgunner/") # Path to data (with trailing /)
+set(SO_PATH "${DATA_PATH}libgameDSO.so") # Path to .so
 add_definitions(-DDATA_PATH="${DATA_PATH}" -DSO_PATH="${SO_PATH}")
 
 # Port type
@@ -98,6 +105,9 @@ set(SOURCES
     source/dynlib.c
     source/java.c
     source/patch.c
+    source/game/audio.c
+    source/game/dialogs.c
+    source/reimpl/net.c
     source/reimpl/bits/_ctype.c
     source/reimpl/errno.c
     source/reimpl/io.c
@@ -142,7 +152,10 @@ endif()
 # as well as changing build flags in a fast and efficient way.
 separate_arguments(VITAGL_MAKE_ARGS UNIX_COMMAND "${VITAGL_MAKE_FLAGS}")
 
-set(VITAGL_DIR ${CMAKE_SOURCE_DIR}/lib/vitagl)
+# Built from a copy, so that debug and release don't share object files.
+file(COPY ${CMAKE_SOURCE_DIR}/lib/vitagl/ DESTINATION ${CMAKE_BINARY_DIR}/vitagl
+     PATTERN "*.o" EXCLUDE PATTERN "*.a" EXCLUDE PATTERN ".git" EXCLUDE PATTERN samples EXCLUDE)
+set(VITAGL_DIR ${CMAKE_BINARY_DIR}/vitagl)
 set(VITAGL_LIB ${VITAGL_DIR}/libvitaGL.a)
 
 # Force a full rebuild of vitaGL whenever VITAGL_MAKE_FLAGS change
@@ -164,7 +177,7 @@ if (VITAGL_NPROC EQUAL 0)
 endif()
 
 add_custom_target(vitaGL_build
-                  COMMAND make -C ${VITAGL_DIR} -j${VITAGL_NPROC} ${VITAGL_MAKE_ARGS}
+                  COMMAND ${CMAKE_COMMAND} -E env "PATH=$ENV{VITASDK}/bin:$ENV{PATH}" "CPATH=${VITAGL_DIR}/source" make -C ${VITAGL_DIR} -j${VITAGL_NPROC} ${VITAGL_MAKE_ARGS}
                   BYPRODUCTS ${VITAGL_LIB}
                   COMMENT "Building VitaGL"
                   VERBATIM)

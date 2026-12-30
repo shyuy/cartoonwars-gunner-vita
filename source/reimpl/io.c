@@ -105,6 +105,27 @@ int stat_soloader(const char * path, stat64_bionic * buf) {
     return res;
 }
 
+void rewind_soloader(FILE * f) {
+    // Must use the same libc as fopen_soloader()
+#ifdef USE_SCELIBC_IO
+    sceLibcBridge_fseek(f, 0, SEEK_SET);
+#else
+    rewind(f);
+#endif
+}
+
+FILE * android_fopen_soloader(const char * name, const char * mode) {
+    if (mode[0] == 'w') return NULL;
+    char path[512];
+    snprintf(path, sizeof(path), DATA_PATH "assets/%s", name);
+    return fopen_soloader(path, "rb");
+}
+
+FILE * funopen_unsupported(const void * cookie, void * r, void * w, void * s, void * c) {
+    l_error("funopen: unsupported");
+    return NULL;
+}
+
 int fclose_soloader(FILE * f) {
 #ifdef USE_SCELIBC_IO
     int ret = sceLibcBridge_fclose(f);

@@ -84,6 +84,14 @@ int readdir_r_soloader(DIR * dirp, dirent64_bionic * entry,
 
 int close_soloader(int fd);
 
+void rewind_soloader(FILE * f);
+
+/** Replaces the game's android_fopen(): opens a file from the APK's assets. */
+FILE * android_fopen_soloader(const char * name, const char * mode);
+
+/** For funopen(), which is only used by the android_fopen() we replace. */
+FILE * funopen_unsupported(const void * cookie, void * r, void * w, void * s, void * c);
+
 int fclose_soloader(FILE *f);
 
 int closedir_soloader(DIR *dir);

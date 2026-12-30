@@ -1,0 +1,7 @@
+{
+    "cmake.useCMakePresets": "always",
+    "clangd.arguments": [
+        "--compile-commands-dir=${workspaceFolder}/build/debug",
+        "--query-driver=/home/infamousjak/vitasdk-softfp/bin/arm-vita-eabi-*"
+    ]
+}

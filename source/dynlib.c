@@ -15,6 +15,8 @@
 
 #include <psp2/kernel/clib.h>
 #include <stdio.h>
+#include <stdarg.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <ctype.h>
 #include <inttypes.h>
@@ -56,6 +58,7 @@
 #include "reimpl/egl.h"
 #include "reimpl/time64.h"
 #include "reimpl/asset_manager.h"
+#include "reimpl/net.h"
 
 #ifdef NDK_PORT
 #include <falso_ndk/FalsoNDK.h>
@@ -86,6 +89,7 @@ extern void *_Znwj;
 extern void *__aeabi_atexit;
 extern void *__aeabi_d2lz;
 extern void *__aeabi_d2ulz;
+extern void *__aeabi_d2uiz;
 extern void *__aeabi_dadd;
 extern void *__aeabi_dcmpgt;
 extern void *__aeabi_dcmplt;
@@ -133,7 +137,48 @@ static FILE __sF_fake[3];
 
 void *dlsym_soloader(void * handle, const char * symbol);
 
+#ifdef USE_SCELIBC_IO
+static bool is_std_stream(const FILE *f) {
+    return f >= &__sF_fake[0] && f < &__sF_fake[3];
+}
+static int fprintf_guarded(FILE *f, const char *fmt, ...) {
+    if (is_std_stream(f)) {
+        l_warn("[stdio] %s", fmt);
+        return 0;
+    }
+    char buf[1024];
+    va_list args;
+    va_start(args, fmt);
+    int n = vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+    if (n >= (int)sizeof(buf)) n = sizeof(buf) - 1;
+    return n > 0 ? (int)sceLibcBridge_fwrite(buf, 1, n, f) : n;
+}
+static int fputs_guarded(const char *s, FILE *f) {
+    if (is_std_stream(f)) {
+        l_warn("[stdio] %s", s);
+        return 0;
+    }
+    return sceLibcBridge_fputs(s, f);
+}
+static int fputc_guarded(int c, FILE *f) {
+    return is_std_stream(f) ? c : sceLibcBridge_fputc(c, f);
+}
+static size_t fwrite_guarded(const void *p, size_t size, size_t n, FILE *f) {
+    return is_std_stream(f) ? n : sceLibcBridge_fwrite(p, size, n, f);
+}
+#endif
+
 so_default_dynlib default_dynlib[] = {
+        // Needed by this game, missing from the template
+        { "__aeabi_d2uiz", (uintptr_t)&__aeabi_d2uiz },
+        { "epoll_create", (uintptr_t)&epoll_create_fake },
+        { "epoll_ctl", (uintptr_t)&epoll_ctl_fake },
+        { "epoll_wait", (uintptr_t)&epoll_wait_fake },
+        { "funopen", (uintptr_t)&funopen_unsupported },
+        { "glGetAttachedShaders", (uintptr_t)&glGetAttachedShaders },
+        { "writev", (uintptr_t)&writev_soloader },
+
         // Common C/C++ internals
         { "_ZNSt8bad_castD1Ev", (uintptr_t)&_ZNSt8bad_castD1Ev },
         { "_ZNSt9exceptionD2Ev", (uintptr_t)&_ZNSt9exceptionD2Ev },
@@ -360,10 +405,10 @@ so_default_dynlib default_dynlib[] = {
         // Sockets
         { "accept", (uintptr_t)&accept },
         { "bind", (uintptr_t)&bind },
-        { "connect", (uintptr_t)&connect },
-        { "freeaddrinfo", (uintptr_t)&freeaddrinfo },
+        { "connect", (uintptr_t)&connect_offline },
+        { "freeaddrinfo", (uintptr_t)&freeaddrinfo_offline },
         { "gai_strerror", (uintptr_t)&ret0 },
-        { "getaddrinfo", (uintptr_t)&getaddrinfo },
+        { "getaddrinfo", (uintptr_t)&getaddrinfo_offline },
         { "gethostbyaddr", (uintptr_t)&gethostbyaddr },
         { "gethostbyname", (uintptr_t)&gethostbyname },
         { "gethostname", (uintptr_t)&gethostname },
@@ -386,7 +431,7 @@ so_default_dynlib default_dynlib[] = {
         { "sendto", (uintptr_t)&sendto },
         { "setsockopt", (uintptr_t)&setsockopt },
         { "shutdown", (uintptr_t)&shutdown },
-        { "socket", (uintptr_t)&socket },
+        { "socket", (uintptr_t)&socket_offline },
 
 
         // Memory
@@ -437,15 +482,15 @@ so_default_dynlib default_dynlib[] = {
             { "fgetpos", (uintptr_t)&sceLibcBridge_fgetpos },
             { "fgets", (uintptr_t)&sceLibcBridge_fgets },
             { "fileno", (uintptr_t)&sceLibcBridge_fileno },
-            { "fputc", (uintptr_t)&sceLibcBridge_fputc },
-            { "fputs", (uintptr_t)&sceLibcBridge_fputs },
+            { "fputc", (uintptr_t)&fputc_guarded },
+            { "fputs", (uintptr_t)&fputs_guarded },
             { "fread", (uintptr_t)&sceLibcBridge_fread },
             { "freopen", (uintptr_t)&sceLibcBridge_freopen },
             { "fseek", (uintptr_t)&sceLibcBridge_fseek },
             { "fsetpos", (uintptr_t)&sceLibcBridge_fsetpos },
             { "ftell", (uintptr_t)&sceLibcBridge_ftell },
             { "fwide", (uintptr_t)&sceLibcBridge_fwide },
-            { "fwrite", (uintptr_t)&sceLibcBridge_fwrite },
+            { "fwrite", (uintptr_t)&fwrite_guarded },
             { "getc", (uintptr_t)&sceLibcBridge_getc },
             { "getwc", (uintptr_t)&sceLibcBridge_getwc },
             { "putc", (uintptr_t)&sceLibcBridge_putc },
@@ -492,22 +537,22 @@ so_default_dynlib default_dynlib[] = {
         { "fseeko", (uintptr_t)&fseeko }, // TODO: wrap normal fseek for SceLibc version?
         { "ftello", (uintptr_t)&ftello },
         { "ftruncate", (uintptr_t)&ftruncate },
-        { "getcwd", (uintptr_t)&getcwd },
+        { "getcwd", (uintptr_t)&getcwd_soloader },
         { "lseek", (uintptr_t)&lseek },
         { "lseek64", (uintptr_t)&ret0 }, // TODO: implement or stub with warning
         { "lstat", (uintptr_t)&lstat },
         { "mkdir", (uintptr_t)&mkdir },
 #ifndef NDK_PORT
-        { "pipe", (uintptr_t)&pipe },
+        { "pipe", (uintptr_t)&pipe_fake },
         { "read", (uintptr_t)&read },
 #else
-        { "pipe", (uintptr_t)&fndk_pipe },
+        { "pipe", (uintptr_t)&pipe_fake },
         { "read", (uintptr_t)&fndk_read },
 #endif
-        { "realpath", (uintptr_t)&realpath },
+        { "realpath", (uintptr_t)&realpath_soloader },
         { "remove", (uintptr_t)&remove },
         { "rename", (uintptr_t)&rename },
-        { "rewind", (uintptr_t)&rewind },
+        { "rewind", (uintptr_t)&rewind_soloader },
         { "rmdir", (uintptr_t)&rmdir },
         { "truncate", (uintptr_t)&truncate },
         { "unlink", (uintptr_t)&unlink },
@@ -531,7 +576,7 @@ so_default_dynlib default_dynlib[] = {
         { "swprintf", (uintptr_t)&swprintf },
 
         #ifdef USE_SCELIBC_IO
-            { "fprintf", (uintptr_t)&sceLibcBridge_fprintf },
+            { "fprintf", (uintptr_t)&fprintf_guarded },
             { "fscanf", (uintptr_t)&sceLibcBridge_fscanf },
             { "sscanf", (uintptr_t)&sceLibcBridge_sscanf },
             { "vfprintf", (uintptr_t)&sceLibcBridge_vfprintf },
