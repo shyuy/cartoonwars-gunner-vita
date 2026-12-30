@@ -17,6 +17,10 @@
 // Signature.hashCode() of the certificate that signed the original 1.1.1 APK.
 #define APK_SIGNATURE_HASH 0x29b34343
 
+// "iCompany" in assets/circleConfig.conf. getGL() uses it to choose which
+// signature to expect.
+#define COMPANY_CODE 5
+
 #define FAKE_OBJECT ((jobject)0x42424242)
 
 static jobject bytes(const char *s) {
@@ -54,6 +58,7 @@ static jobject getFakeObject(jmethodID id, va_list args) { return FAKE_OBJECT; }
 static jboolean retTrue(jmethodID id, va_list args)  { return JNI_TRUE; }
 static jboolean retFalse(jmethodID id, va_list args) { return JNI_FALSE; }
 static jint retZero(jmethodID id, va_list args)      { return 0; }
+static jint getCompanyCode(jmethodID id, va_list args) { return COMPANY_CODE; }
 static jint getDpi(jmethodID id, va_list args)       { return 220; }
 static jint hashCode(jmethodID id, va_list args)     { return APK_SIGNATURE_HASH; }
 
@@ -188,7 +193,7 @@ MethodsBoolean methodsBoolean[] = {
 };
 MethodsInt methodsInt[] = {
     { M_getAdVersion, retZero },
-    { M_getCompanyCode, retZero },
+    { M_getCompanyCode, getCompanyCode },
     { M_getDpi, getDpi },
     { M_getGameDifficulty, retZero },
     { M_hashCode, hashCode },

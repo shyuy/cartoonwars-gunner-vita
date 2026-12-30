@@ -80,10 +80,19 @@ if (CMAKE_BUILD_TYPE STREQUAL "Debug")
   #add_definitions(-DDEBUG_PIPEFD=1)
   #add_definitions(-DDEBUG_CALLBACKS=1)
   # Space-separated flags passed to vitaGL
-  set(VITAGL_MAKE_FLAGS "SOFTFP_ABI=1 TEST=1 LOG_ERRORS=1")
+  # LOG_ERRORS=2: log to ux0:data/vitaGL.log
+  set(VITAGL_MAKE_FLAGS "SOFTFP_ABI=1 TEST=1 LOG_ERRORS=2")
 else()
   # Space-separated flags passed to vitaGL
   set(VITAGL_MAKE_FLAGS "SOFTFP_ABI=1 NO_DEBUG=1")
+endif()
+
+# Display diagnostics: skips vitaGL's boot logo, logs the GL calls of a few
+# frames and saves them as pictures, see source/utils/framediag.c
+option(FRAME_DIAG "Write display diagnostics to the data folder" OFF)
+if (FRAME_DIAG)
+  add_definitions(-DFRAME_DIAG)
+  string(APPEND VITAGL_MAKE_FLAGS " NO_SPLASHSCREEN=1")
 endif()
 
 # makes sincos, sincosf, etc. visible
@@ -107,6 +116,7 @@ set(SOURCES
     source/patch.c
     source/game/audio.c
     source/game/dialogs.c
+    source/game/shaders.c
     source/reimpl/net.c
     source/reimpl/bits/_ctype.c
     source/reimpl/errno.c
@@ -139,6 +149,19 @@ endif()
 
 add_executable(${CMAKE_PROJECT_NAME} ${SOURCES})
 
+if (FRAME_DIAG)
+  target_sources(${CMAKE_PROJECT_NAME} PRIVATE source/utils/framediag.c)
+  foreach(fn sceGxmBeginScene sceGxmEndScene sceGxmDisplayQueueAddEntry sceGxmDraw
+             glClear glClearColor glViewport glScissor
+             glEnable glDisable glColorMask glBlendFunc
+             glBindFramebuffer glUseProgram glBindTexture glTexImage2D
+             glVertexAttribPointer glDrawElements glDrawArrays glUniform1i
+             glUniform1f glUniform2fv glUniform1fv glUniform1iv
+             glUniform4fv glUniformMatrix4fv)
+    target_link_libraries(${CMAKE_PROJECT_NAME} -Wl,--wrap=${fn})
+  endforeach()
+endif()
+
 add_subdirectory(lib/libc_bridge)
 add_dependencies(${CMAKE_PROJECT_NAME} SceLibcBridge)
 
@@ -156,18 +179,45 @@ separate_arguments(VITAGL_MAKE_ARGS UNIX_COMMAND "${VITAGL_MAKE_FLAGS}")
 file(COPY ${CMAKE_SOURCE_DIR}/lib/vitagl/ DESTINATION ${CMAKE_BINARY_DIR}/vitagl
      PATTERN "*.o" EXCLUDE PATTERN "*.a" EXCLUDE PATTERN ".git" EXCLUDE PATTERN samples EXCLUDE)
 set(VITAGL_DIR ${CMAKE_BINARY_DIR}/vitagl)
+
+# The pinned vitaGL passes the display queue its old and new buffers swapped, so
+# the boot splash's last frames can stay on screen. This is upstream's fix
+# (065d046); drop it once the submodule is updated past that commit.
+set(VITAGL_SWAP_BAD "sceGxmDisplayQueueAddEntry(gxm_sync_objects[gxm_back_buffer_index], gxm_sync_objects[gxm_front_buffer_index],")
+set(VITAGL_SWAP_GOOD "sceGxmDisplayQueueAddEntry(gxm_sync_objects[gxm_front_buffer_index], gxm_sync_objects[gxm_back_buffer_index],")
+file(READ ${VITAGL_DIR}/source/gxm.c vitagl_gxm)
+string(REPLACE "${VITAGL_SWAP_BAD}" "${VITAGL_SWAP_GOOD}" vitagl_gxm "${vitagl_gxm}")
+string(FIND "${vitagl_gxm}" "${VITAGL_SWAP_GOOD}" vitagl_swap_pos)
+if (vitagl_swap_pos EQUAL -1)
+  message(FATAL_ERROR "vitaGL's display queue call was not found in gxm.c")
+endif()
+file(WRITE ${VITAGL_DIR}/source/gxm.c "${vitagl_gxm}")
+
+# The softfp VitaSDK's sceGxmSetViewport already converts its float arguments.
+# vitaGL converts them a second time, which hands the GPU a garbage viewport:
+# nothing gets drawn, not even glClear, and no error is reported.
+set(VITAGL_VIEWPORT_BAD "#define vglSetViewport sceGxmSetViewport_sfp")
+file(READ ${VITAGL_DIR}/source/shared.h vitagl_shared)
+string(FIND "${vitagl_shared}" "${VITAGL_VIEWPORT_BAD}" vitagl_viewport_pos)
+if (vitagl_viewport_pos EQUAL -1)
+  message(FATAL_ERROR "vitaGL's viewport define was not found in shared.h")
+endif()
+string(REPLACE "${VITAGL_VIEWPORT_BAD}" "#define vglSetViewport sceGxmSetViewport" vitagl_shared "${vitagl_shared}")
+file(WRITE ${VITAGL_DIR}/source/shared.h "${vitagl_shared}")
 set(VITAGL_LIB ${VITAGL_DIR}/libvitaGL.a)
 
-# Force a full rebuild of vitaGL whenever VITAGL_MAKE_FLAGS change
+# Force a full rebuild of vitaGL whenever VITAGL_MAKE_FLAGS or the edits above
+# change (bump the number for the latter)
+set(VITAGL_STAMP "${VITAGL_MAKE_FLAGS} edits=2")
 set(VITAGL_FLAGS_STAMP ${CMAKE_BINARY_DIR}/vitagl_flags.stamp)
 set(vitagl_old_flags "")
 if (EXISTS ${VITAGL_FLAGS_STAMP})
   file(READ ${VITAGL_FLAGS_STAMP} vitagl_old_flags)
 endif()
-if (NOT vitagl_old_flags STREQUAL VITAGL_MAKE_FLAGS)
+if (NOT vitagl_old_flags STREQUAL VITAGL_STAMP)
   file(GLOB_RECURSE vitagl_stale_objs ${VITAGL_DIR}/source/*.o)
   file(REMOVE ${vitagl_stale_objs} ${VITAGL_LIB})
-  file(WRITE ${VITAGL_FLAGS_STAMP} "${VITAGL_MAKE_FLAGS}")
+  file(WRITE ${VITAGL_FLAGS_STAMP} "${VITAGL_STAMP}")
 endif()
 
 include(ProcessorCount)

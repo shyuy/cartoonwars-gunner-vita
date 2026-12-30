@@ -18,8 +18,12 @@
 #include <psp2/rtc.h>
 #include <stdlib.h>
 
+#include <so_util/so_util.h>
+
 #include "utils/utils.h"
 #include "utils/logger.h"
+
+extern so_module so_mod;
 
 #define BIONIC_CLOCK_REALTIME           0
 #define BIONIC_CLOCK_MONOTONIC          1
@@ -113,6 +117,17 @@ void abort_soloader() {
 void exit_soloader(int status) {
     l_fatal("Exit(%i) called from %p", status, __builtin_return_address(0));
     exit(status);
+}
+
+// The game's C++ runtime uses this to find exception handlers. Without it every
+// exception ends in abort(), even if the game would catch it.
+uintptr_t find_exidx_soloader(uintptr_t pc, int *count) {
+    if (pc >= so_mod.text_base && pc < so_mod.text_base + so_mod.text_size) {
+        *count = (int)(so_mod.exidx_size / 8); // two words per entry
+        return so_mod.exidx_base;
+    }
+    *count = 0;
+    return 0;
 }
 
 int __atomic_dec(volatile int *ptr) {

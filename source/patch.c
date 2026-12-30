@@ -32,6 +32,7 @@ extern "C"
 #include "utils/dialog.h"
 #include "reimpl/io.h"
 #include "reimpl/sys.h"
+#include "game/game.h"
 #include <stdbool.h>
 
 void __kuser_memory_barrier(void) {
@@ -67,8 +68,37 @@ void kuser_patch(void) {
 	}
 }
 
+// Every online request goes through here. Without a connection the game throws
+// an exception that it never catches, so don't let it try.
+#define NET_FIRST_CONNECT 1280 // automatic login when there is no save yet
+static void StartProcess_offline(void *this, short request, void *data, unsigned int size) {
+	l_info("Network request %i skipped", request);
+	if (request != NET_FIRST_CONNECT)
+		dialogs_request_message("Online features are not available on the Vita.", false);
+}
+
+// The battle screen draws the movement joystick and the attack slider in one
+// block of bzStateGame::draw(). Jump over it: the physical controls replace
+// them. Only the drawing goes; the touch areas behind them keep working.
+#define HUD_CONTROLS_START 0x181dec
+#define HUD_CONTROLS_END   0x181fd0
+static void hide_touch_controls(void) {
+	static const uint16_t expected[2] = { 0x4b64, 0x5ce3 };
+	const uint16_t jump = 0xe000 | ((HUD_CONTROLS_END - HUD_CONTROLS_START - 4) >> 1); // b.n
+	void *addr = (void *)(so_mod.text_base + HUD_CONTROLS_START);
+
+	if (memcmp(addr, expected, sizeof(expected)) != 0) {
+		l_warn("Unexpected game library, leaving the on-screen controls visible");
+		return;
+	}
+	kuKernelCpuUnrestrictedMemcpy(addr, &jump, sizeof(jump));
+}
+
 void so_patch(void) {
 	kuser_patch();
+	hide_touch_controls();
+
+	hook_addr(so_symbol(&so_mod, "_ZN15CCartoonWarsNet12StartProcessEsPvj"), (uintptr_t)&StartProcess_offline);
 
 	// Used by the font loader; the original needs funopen().
 	hook_addr(so_symbol(&so_mod, "android_fopen"), (uintptr_t)&android_fopen_soloader);

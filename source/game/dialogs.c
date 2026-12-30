@@ -5,6 +5,7 @@
 #include "game/game.h"
 #include "utils/logger.h"
 
+#include <psp2/ctrl.h>
 #include <psp2/kernel/clib.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/message_dialog.h>
@@ -53,13 +54,20 @@ static bool show(const char *text, bool yes_no) {
         l_error("dialogs: sceMsgDialogInit: 0x%08x", err);
         return false;
     }
-    while (sceMsgDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING)
+    // The dialog is blended over the frame, so start each one from black.
+    // The game sets its own clear color every frame.
+    glClearColor(0, 0, 0, 1);
+    while (sceMsgDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING) {
+        glClear(GL_COLOR_BUFFER_BIT);
         vglSwapBuffers(GL_TRUE);
+    }
 
     SceMsgDialogResult result;
     sceClibMemset(&result, 0, sizeof(result));
     sceMsgDialogGetResult(&result);
     sceMsgDialogTerm();
+    // The analog sticks may stop working after a system dialog
+    sceCtrlSetSamplingModeExt(SCE_CTRL_MODE_ANALOG_WIDE);
     return result.buttonId == SCE_MSG_DIALOG_BUTTON_ID_YES;
 }
 

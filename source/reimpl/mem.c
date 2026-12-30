@@ -12,10 +12,19 @@
 
 #include <string.h>
 #include <malloc.h>
+#include <stdlib.h>
 #include <psp2/kernel/clib.h>
 
 void *sceClibMemclr(void *dst, size_t len) {
     return sceClibMemset(dst, 0, len);
+}
+
+// The game relies on fresh memory being zero. On Android its big objects come
+// straight from mmap, so they are; here they may reuse freed memory. For one,
+// bzStateGame never sets its first state (m_nState) and draws a frame with it:
+// a leftover 1 there means "main menu", which crashes as no font is loaded yet.
+void *malloc_soloader(size_t size) {
+    return calloc(1, size);
 }
 
 void *mmap(void *addr, size_t length, int prot, int flags, int fd, off_t offs) {

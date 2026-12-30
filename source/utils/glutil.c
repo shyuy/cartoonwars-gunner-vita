@@ -12,6 +12,7 @@
 #include "utils/utils.h"
 #include "utils/dialog.h"
 #include "utils/logger.h"
+#include "game/shaders.h"
 
 #include <stdio.h>
 #include <malloc.h>
@@ -23,6 +24,11 @@
 GLboolean skip_next_compile = GL_FALSE;
 char next_shader_fname[256];
 void load_shader(GLuint shader, const char * string, size_t length);
+
+#ifdef FRAME_DIAG
+void framediag_init(void);
+void framediag_swapped(void);
+#endif
 
 void gl_preload() {
     if (!file_exists("ur0:/data/libshacccg.suprx")
@@ -38,10 +44,16 @@ void gl_preload() {
 
 void gl_init() {
     vglInitExtended(0, 960, 544, 6 * 1024 * 1024, SCE_GXM_MULTISAMPLE_4X);
+#ifdef FRAME_DIAG
+    framediag_init();
+#endif
 }
 
 void gl_swap() {
     vglSwapBuffers(GL_FALSE);
+#ifdef FRAME_DIAG
+    framediag_swapped();
+#endif
 }
 
 void glShaderSource_soloader(GLuint shader, GLsizei count,
@@ -85,7 +97,14 @@ void glShaderSource_soloader(GLuint shader, GLsizei count,
     }
     str[total_length] = '\0';
 
-    load_shader(shader, str, total_length);
+    str = shader_fix_source(str);
+    if (!str) {
+        l_error("Out of memory while loading shader %i", shader);
+        skip_next_compile = GL_TRUE;
+        return;
+    }
+
+    load_shader(shader, str, strlen(str));
 
     free(str);
 }

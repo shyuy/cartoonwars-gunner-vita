@@ -247,7 +247,7 @@ so_default_dynlib default_dynlib[] = {
         { "__cxa_rethrow", (uintptr_t)&__cxa_rethrow },
         { "__cxa_throw", (uintptr_t)&__cxa_throw },
         { "__cxa_type_match", (uintptr_t)&ret0 },
-        { "__gnu_Unwind_Find_exidx", (uintptr_t)&ret0 },
+        { "__gnu_Unwind_Find_exidx", (uintptr_t)&find_exidx_soloader },
         { "__gnu_ldivmod_helper", (uintptr_t)&__gnu_ldivmod_helper },
         { "__gnu_unwind_frame", (uintptr_t)&__gnu_unwind_frame },
         { "__google_potentially_blocking_region_begin", (uintptr_t)&ret0 },
@@ -437,7 +437,7 @@ so_default_dynlib default_dynlib[] = {
         // Memory
         { "calloc", (uintptr_t)&calloc },
         { "free", (uintptr_t)&free },
-        { "malloc", (uintptr_t)&malloc },
+        { "malloc", (uintptr_t)&malloc_soloader },
         { "memalign", (uintptr_t)&memalign },
         { "memcmp", (uintptr_t)&memcmp },
         { "memcpy", (uintptr_t)&sceClibMemcpy },

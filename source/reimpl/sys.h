@@ -19,6 +19,7 @@
 extern "C" {
 #endif
 
+#include <stdint.h>
 #include <sys/time.h>
 
 #define PAGE_SIZE 4096
@@ -40,6 +41,8 @@ void __stack_chk_fail_soloader();
 void abort_soloader();
 
 void exit_soloader(int status);
+
+uintptr_t find_exidx_soloader(uintptr_t pc, int *count);
 
 int __atomic_dec(volatile int *ptr);
 

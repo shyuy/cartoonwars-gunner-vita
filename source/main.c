@@ -7,6 +7,7 @@
 #include "game/game.h"
 #include "reimpl/controls.h"
 
+#include <math.h>
 #include <psp2/io/stat.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
@@ -65,6 +66,7 @@ enum { VK_STICK, VK_FIRE_LEFT, VK_FIRE_RIGHT, VK_WEAPON, VK_SKILL_1, VK_SKILL_2,
 
 #define STICK_X 88.f
 #define STICK_Y 268.f
+#define STICK_RADIUS 50.f
 static VirtualKey vkeys[VK_COUNT] = {
     [VK_STICK]      = { STICK_X, STICK_Y },
     [VK_FIRE_LEFT]  = { 372, 275 },
@@ -90,10 +92,13 @@ static void update_virtual_keys(void) {
     float dx = dpad_left ? -1.f : dpad_right ? 1.f : lx;
     float dy = (dpad_up || jump) ? -1.f : dpad_down ? 1.f : ly;
 
-    vkeys[VK_STICK].want = dx != 0.f || dy != 0.f;
+    // The game only uses the direction, in whole pixels, so always push the
+    // on-screen stick all the way to keep small tilts accurate.
+    float tilt = sqrtf(dx * dx + dy * dy);
+    vkeys[VK_STICK].want = tilt > 0.f;
     if (vkeys[VK_STICK].want) {
-        vkeys[VK_STICK].x = STICK_X + dx * 65.f;
-        vkeys[VK_STICK].y = STICK_Y + dy * 45.f;
+        vkeys[VK_STICK].x = STICK_X + dx / tilt * STICK_RADIUS;
+        vkeys[VK_STICK].y = STICK_Y + dy / tilt * STICK_RADIUS;
     }
     vkeys[VK_FIRE_LEFT].want  = fire_l || rx < -0.4f;
     vkeys[VK_FIRE_RIGHT].want = !vkeys[VK_FIRE_LEFT].want && (fire_r || rx > 0.4f);
