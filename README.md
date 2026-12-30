@@ -14,19 +14,24 @@ On the Vita (with custom firmware):
 - [kubridge](https://github.com/bythos14/kubridge): put `kubridge.skprx` in `ur0:tai/`, add its path under `*KERNEL` in `ur0:tai/config.txt`, then reboot.
 - `libshacccg.suprx` in `ur0:data/`. The game's shaders are compiled on the console with it.
 
-On the PC, to prepare the game data: a Unix-like shell with `bash`, `unzip` and `sha256sum`.
+On the PC, to prepare the game data: [CMake](https://cmake.org/download/) 3.18 or newer and a build tool it can use, such as `make` or Ninja. No compiler or VitaSDK is needed for this.
 
 ## Installation
 
-1. Prepare the data folder from your APK:
+The release consists of `cartoonwars_gunner.vpk` and a `CMakeLists.txt` that creates the game data from your APK. If you build the port from source, use the `CMakeLists.txt` in this repository's `release/` folder instead.
+
+1. Put your APK in the same folder as that `CMakeLists.txt`, open a terminal there and run:
 
    ```sh
-   ./scripts/prepare_data.sh path/to/game.apk
+   cmake -B build
+   cmake --build build
    ```
+
+   To use an APK from somewhere else, add `-DAPK=path/to/game.apk` to the first command.
 
    Only the original, unmodified 1.1.1 APK is accepted. Its SHA-256 is `8fd90df985bc6bdc2db2ff9fb8df996bf4846bee753b3c7dde152bba1481bf47`.
 
-2. Copy the resulting `gamedata/cwgunner` folder to `ux0:data/` on the Vita. When updating, keep your existing `saves` folder.
+2. Copy the new `cwgunner` folder to `ux0:data/` on the Vita. When updating, keep your existing `saves` folder.
 
 3. Install `cartoonwars_gunner.vpk` and start the game.
 
@@ -71,10 +76,12 @@ The on-screen joystick and attack slider are hidden, but their touch areas still
 |---|---|
 | "kubridge.skprx is not installed" | Check the `*KERNEL` entry in `ur0:tai/config.txt` and reboot. |
 | "Looks like you haven't installed the data files" or "Missing data file" | Compare `ux0:data/cwgunner/` with the layout above. |
-| The game doesn't accept the APK signature | Use the original, unmodified 1.1.1 APK. |
+| "This is not the original, unmodified 1.1.1 APK", or the game doesn't accept the APK signature | Use the original, unmodified 1.1.1 APK. |
 | Old icon or LiveArea after an update | Delete the bubble and install the VPK again. Data in `ux0:data/cwgunner/` is kept. |
 
-## Building
+## Building from source
+
+This builds the VPK. To prepare the game data, see [Installation](#installation).
 
 You need CMake 3.21 or newer and the [softfp VitaSDK](https://github.com/vitasdk-softfp) in `~/vitasdk-softfp`. The regular VitaSDK won't work, because the game library uses the softfp ABI.
 
@@ -97,6 +104,7 @@ With `-DPSVITAIP=<address>` set, the `send`, `dump` and `reboot` targets work wi
 | `source/dynlib.c` | Functions provided to the game library |
 | `source/game/` | Audio, dialogs and shader fixes |
 | `source/reimpl/`, `source/utils/` | Android compatibility layer and helpers |
+| `release/` | CMake build that prepares the game data from the APK |
 
 ## Credits
 

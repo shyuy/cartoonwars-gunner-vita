@@ -6,3 +6,7 @@ lib/libc_bridge/out/
 apk/
 gamedata/
 .cache/
+release/build/
+release/cwgunner/
+*.apk
+*.vpk
